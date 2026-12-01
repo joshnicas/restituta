@@ -19,6 +19,9 @@ export class Payments implements OnInit, OnDestroy {
   search = '';
   loading = false;
   error = '';
+  reconcileMessage = '';
+  reconcileError = '';
+  reconcilingPaymentId: string | null = null;
   page = 1;
   totalPages = 1;
   total = 0;
@@ -53,6 +56,27 @@ export class Payments implements OnInit, OnDestroy {
   changePage(page: number): void { if (page >= 1 && page <= this.totalPages && page !== this.page) { this.page = page; this.load(); } }
 
   changeLimit(): void { this.page = 1; this.load(); }
+
+  reconcile(payment: any): void {
+    if (this.reconcilingPaymentId || !payment?.id || !['CREATED', 'PENDING'].includes(payment.status) || !payment.providerOrderId) return;
+    this.reconcilingPaymentId = String(payment.id);
+    this.reconcileMessage = '';
+    this.reconcileError = '';
+    this.auth.reconcilePayment(String(payment.id)).pipe(finalize(() => {
+      this.reconcilingPaymentId = null;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: (response) => {
+        this.reconcileMessage = response?.providerStatus
+          ? `Sayari reports ${response.providerStatus}; database status is ${response.status}.`
+          : `Payment status checked. Database status is ${response?.status ?? payment.status}.`;
+        this.load();
+      },
+      error: (error) => {
+        this.reconcileError = error?.error?.message ?? 'Could not check this payment with Sayari.';
+      },
+    });
+  }
 
   ngOnDestroy(): void { if (this.searchTimer) clearTimeout(this.searchTimer); }
 }

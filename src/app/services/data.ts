@@ -57,6 +57,11 @@ export class AuthService {
     return this.http.get<any>(`${this.apiBaseUrl}/admin/payments`, { headers, params }).pipe(timeout(15000));
   }
 
+  reconcilePayment(paymentId: string): Observable<any> {
+    const headers = getAdminHeaders();
+    return this.http.post<any>(`${this.apiBaseUrl}/admin/payments/${encodeURIComponent(paymentId)}/reconcile`, {}, { headers }).pipe(timeout(30000));
+  }
+
   getProfiles(page: number = 1, limit: number = 15): Observable<any> {
     const headers = getAdminHeaders();
 
