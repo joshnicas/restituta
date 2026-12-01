@@ -570,7 +570,7 @@ export const practiceService = {
           result: { attemptId: attempt.id, answeredQuestions: updatedSession.answeredQuestions, totalQuestions: updatedSession.totalQuestions },
           streak,
         };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5_000, timeout: 15_000 }));
       return { success: true as const, correct, correctAnswer, pointsEarned, starsEarned, answeredQuestions: result.answeredQuestions, totalQuestions: result.totalQuestions, streak };
     } catch (error) {
       if (error instanceof PracticeError) throw error;
