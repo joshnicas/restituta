@@ -6,6 +6,7 @@ import { Animated, Image, Pressable, ScrollView, StyleSheet, View, type ImageSou
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppText from "../components/app-text";
 import PracticeLoading from "../components/practice-loading";
+import QuestionImage from "../components/question-type/question-image";
 import { getGradeSubjects, getPracticeSession, getPracticeTopic, getUserMe, type PracticeAnswerInput, type PracticeSubject, type PracticeTopic } from "../lib/api";
 import { useAudioPreferences } from "../lib/audio-preferences";
 import { API_BASE } from "../lib/config";
@@ -37,7 +38,7 @@ function PracticeZoomImage({ source, style }: PracticeZoomImageProps) {
       }}
       style={[style, zoomed && styles.zoomedPracticeImage]}
     >
-      <Image source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <QuestionImage source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
     </Pressable>
   );
 }

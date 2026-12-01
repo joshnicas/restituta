@@ -1,6 +1,7 @@
 import AppText from "../app-text";
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, View, type ImageSourcePropType, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ImageSourcePropType, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import QuestionImage from "./question-image";
 
 type QuestionPromptProps = {
   question: string;
@@ -63,7 +64,7 @@ export default function QuestionPrompt({
                     zoomedImageIndex === key && (compact ? styles.zoomedCompactImage : styles.zoomedStackedPromptImage),
                   ]}
                 >
-                  <Image source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                  <QuestionImage source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
                 </Pressable>
               );
             })}
@@ -104,7 +105,7 @@ export default function QuestionPrompt({
             zIndex: zoomedImageIndex === index ? 20 : 0,
           }}
         >
-          <Image source={questionImage} style={StyleSheet.absoluteFill} resizeMode="contain" />
+          <QuestionImage source={questionImage} style={StyleSheet.absoluteFill} resizeMode="contain" />
         </Pressable>
     );
     })}

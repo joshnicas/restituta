@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import AppText from "../../app-text";
+import QuestionImage from "../../question-type/question-image";
 
 type AnswersProps = {
   answers?: string[];
@@ -207,7 +208,7 @@ export default function Answers({
                 disabled={selected !== null}
               >
                 {optionImages?.length ? <View style={styles.answerImageGroup}>
-                  {optionImages.map((source, imageIndex) => <Image key={`${answer}-image-${imageIndex}`} source={source} style={{ width: imageSize, height: imageSize }} resizeMode="contain" />)}
+                  {optionImages.map((source, imageIndex) => <QuestionImage key={`${answer}-image-${imageIndex}`} source={source} style={{ width: imageSize, height: imageSize }} resizeMode="contain" />)}
                 </View> : null}
                 {showCorrect && (
                   <Image

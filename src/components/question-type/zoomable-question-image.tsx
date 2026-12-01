@@ -1,12 +1,12 @@
 import { useState } from "react";
 import {
-  Image,
   Pressable,
   StyleSheet,
   type ImageSourcePropType,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import QuestionImage from "./question-image";
 
 type ZoomableQuestionImageProps = {
   source: ImageSourcePropType;
@@ -23,7 +23,7 @@ export default function ZoomableQuestionImage({ source, style }: ZoomableQuestio
       onPress={() => setZoomed((value) => !value)}
       style={[style, zoomed && styles.zoomed]}
     >
-      <Image source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <QuestionImage source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
     </Pressable>
   );
 }

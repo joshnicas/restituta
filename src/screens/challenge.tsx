@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppText from "../components/app-text";
 import PlayerAvatar from "../components/player-avatar";
+import QuestionImage from "../components/question-type/question-image";
 import {
     claimUserChallenge,
     getAllUserGifts,
@@ -235,7 +236,7 @@ function ChallengeZoomImage({
       onPress={() => setZoomed((value) => !value)}
       style={[style, zoomed && styles.zoomedQuestionImage]}
     >
-      <Image source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <QuestionImage source={source} style={StyleSheet.absoluteFill} resizeMode="contain" />
     </Pressable>
   );
 }
@@ -922,7 +923,7 @@ export default function ChallengeScreen() {
               const picked = selectedAnswer === option;
               const correct = selectedAnswer !== null && option === question.answer;
               const optionImages = question.imageChoice ? question.optionImages?.[index] : undefined;
-              return <Pressable key={option} style={[styles.answerButton, darkTheme && styles.darkControl, picked && (correct ? styles.correctAnswer : styles.wrongAnswer), !picked && correct && styles.correctAnswer]} onPress={() => { void answerQuestion(option); }}><AppText style={[styles.answerLetter, darkTheme && styles.darkControl, (picked || correct) && styles.answerLetterActive]}>{String.fromCharCode(65 + index)}</AppText>{optionImages?.length ? <View style={styles.optionImageGroup}>{optionImages.map((uri, imageIndex) => <Image key={`${option}-${imageIndex}`} source={{ uri }} style={styles.answerImage} resizeMode="contain" />)}</View> : <AppText translate={!question.preserveOptionText} style={[styles.answerText, darkTheme && styles.darkText]}>{option}</AppText>}</Pressable>;
+              return <Pressable key={option} style={[styles.answerButton, darkTheme && styles.darkControl, picked && (correct ? styles.correctAnswer : styles.wrongAnswer), !picked && correct && styles.correctAnswer]} onPress={() => { void answerQuestion(option); }}><AppText style={[styles.answerLetter, darkTheme && styles.darkControl, (picked || correct) && styles.answerLetterActive]}>{String.fromCharCode(65 + index)}</AppText>{optionImages?.length ? <View style={styles.optionImageGroup}>{optionImages.map((uri, imageIndex) => <QuestionImage key={`${option}-${imageIndex}`} source={{ uri }} style={styles.answerImage} resizeMode="contain" />)}</View> : <AppText translate={!question.preserveOptionText} style={[styles.answerText, darkTheme && styles.darkText]}>{option}</AppText>}</Pressable>;
             })}</View>
           </View>
         )}

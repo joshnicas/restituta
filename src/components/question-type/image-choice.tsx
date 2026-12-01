@@ -1,6 +1,7 @@
 import AppText from "../app-text";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import QuestionPrompt, { getReferencedQuestionImageIndexes } from "./question-prompt";
+import QuestionImage from "./question-image";
 import ZoomableQuestionImage from "./zoomable-question-image";
 
 type ImageChoiceQuestionProps = {
@@ -85,7 +86,7 @@ export default function ImageChoiceQuestion({
       {options.length > 0 ? (
         <View style={[styles.optionRow, isWeb && styles.webOptionRow, compact && styles.compactOptionRow]}>
           {options.map((option, index) => (
-            <Image
+            <QuestionImage
               key={`${option}-${index}`}
               source={option}
               style={[styles.optionImage, isWeb && styles.webOptionImage]}
