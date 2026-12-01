@@ -552,6 +552,12 @@ export type PracticeHomeResponse = {
   subjects: { id: string; name: string; code: string; icon: string | null; accuracy: number | null; questionsAnswered: number; swahiliName?: string }[];
   stats: { questionsAnswered: number; accuracy: number | null; pointsEarned: number; starsEarned: number };
 };
+export type PracticeSubject = { id: string | number; name: string; swahiliName?: string };
+export type PracticeTopic = {
+  id: string | number;
+  subjectId?: string | number | null;
+  subject?: PracticeSubject | null;
+};
 export type PracticeSubjectResponse = {
   success: true;
   hasActiveSubscription?: boolean;
@@ -580,6 +586,8 @@ export type PracticeCompleteResponse = {
 export type PracticeAnswerInput = { questionId: string; selectedOptionId?: string; answer?: boolean };
 
 export const getPracticeHome = (token: string) => request<PracticeHomeResponse>("/practice", { token });
+export const getPracticeTopic = (topicId: string | number) =>
+  request<any>(`/topics/${encodeURIComponent(String(topicId))}`);
 export const getPracticeSubject = (subjectId: string, token: string) =>
   request<PracticeSubjectResponse>(`/practice/subjects/${encodeURIComponent(subjectId)}`, { token });
 export const postStartPractice = (body: PracticeStartInput, token: string) =>

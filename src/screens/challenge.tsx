@@ -69,6 +69,7 @@ type ChallengeQuestion = {
   media?: string[];
   optionImages?: (string | undefined)[][];
   imageChoice?: boolean;
+  preserveOptionText?: boolean;
 };
 
 type GradeSubject = {
@@ -110,7 +111,16 @@ const shuffle = <T,>(items: T[]): T[] => {
   return result;
 };
 
-const getPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN"): ChallengeQuestion | null => {
+const normalizeSubjectName = (name?: string | null) =>
+  name?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "") ?? "";
+
+const isEnglishSubjectName = (name?: string | null) =>
+  ["english", "englishlanguage", "kiingereza", "kingereza"].includes(normalizeSubjectName(name));
+
+const isSwahiliSubjectName = (name?: string | null) =>
+  ["swahili", "swahililanguage", "kiswahili", "kiswahililanguage"].includes(normalizeSubjectName(name));
+
+const getPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN", subjectName?: string): ChallengeQuestion | null => {
   const code = question.gameType?.code?.toUpperCase();
   const prompt = question.text?.trim();
   const media = (question.media ?? [])
@@ -120,13 +130,18 @@ const getPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN
 
   if (!prompt) return null;
   if (code === "TRUE_FALSE" && question.trueFalseAnswer != null) {
-    const options = language === "SW" ? ["Kweli", "Si kweli"] : ["True", "False"];
+    const isEnglishSubject = isEnglishSubjectName(subjectName);
+    const isSwahiliSubject = isSwahiliSubjectName(subjectName);
+    const options = isSwahiliSubject || (!isEnglishSubject && language === "SW")
+      ? ["Kweli", "Si kweli"]
+      : ["True", "False"];
     return {
       id: String(question.id),
       prompt,
       answer: question.trueFalseAnswer ? options[0] : options[1],
       options,
       media,
+      preserveOptionText: true,
     };
   }
   if (code !== "MULTIPLE_CHOICE" && code !== "IMAGE_CHOICE") return null;
@@ -735,7 +750,7 @@ export default function ChallengeScreen() {
             .flatMap((response) => getQuestionCollection(response))
             .filter((item) => item.active !== false)
             .filter((item) => !dailyConfig.topicId || String(item.topicId) === String(dailyConfig.topicId))
-            .map((item) => getPlayableQuestion(item, language))
+            .map((item) => getPlayableQuestion(item, language, selectedName))
             .filter((item): item is ChallengeQuestion => item !== null),
         );
         if (!pool.length) throw new Error(`No questions are available for ${selectedName} in your grade yet.`);
@@ -907,7 +922,7 @@ export default function ChallengeScreen() {
               const picked = selectedAnswer === option;
               const correct = selectedAnswer !== null && option === question.answer;
               const optionImages = question.imageChoice ? question.optionImages?.[index] : undefined;
-              return <Pressable key={option} style={[styles.answerButton, darkTheme && styles.darkControl, picked && (correct ? styles.correctAnswer : styles.wrongAnswer), !picked && correct && styles.correctAnswer]} onPress={() => { void answerQuestion(option); }}><AppText style={[styles.answerLetter, darkTheme && styles.darkControl, (picked || correct) && styles.answerLetterActive]}>{String.fromCharCode(65 + index)}</AppText>{optionImages?.length ? <View style={styles.optionImageGroup}>{optionImages.map((uri, imageIndex) => <Image key={`${option}-${imageIndex}`} source={{ uri }} style={styles.answerImage} resizeMode="contain" />)}</View> : <AppText style={[styles.answerText, darkTheme && styles.darkText]}>{option}</AppText>}</Pressable>;
+              return <Pressable key={option} style={[styles.answerButton, darkTheme && styles.darkControl, picked && (correct ? styles.correctAnswer : styles.wrongAnswer), !picked && correct && styles.correctAnswer]} onPress={() => { void answerQuestion(option); }}><AppText style={[styles.answerLetter, darkTheme && styles.darkControl, (picked || correct) && styles.answerLetterActive]}>{String.fromCharCode(65 + index)}</AppText>{optionImages?.length ? <View style={styles.optionImageGroup}>{optionImages.map((uri, imageIndex) => <Image key={`${option}-${imageIndex}`} source={{ uri }} style={styles.answerImage} resizeMode="contain" />)}</View> : <AppText translate={!question.preserveOptionText} style={[styles.answerText, darkTheme && styles.darkText]}>{option}</AppText>}</Pressable>;
             })}</View>
           </View>
         )}

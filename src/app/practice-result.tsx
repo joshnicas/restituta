@@ -16,6 +16,12 @@ const claimMessages = [
   "Updating your practice record…",
   "Almost there—your progress is on its way!",
 ];
+const claimRetryDelays = [1000, 3000] as const;
+
+function shouldRetryClaim(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status !== "number" || (status >= 500 && status < 600);
+}
 
 export default function PracticeResultScreen() {
   const router = useRouter();
@@ -24,6 +30,7 @@ export default function PracticeResultScreen() {
   const { result: encoded } = useLocalSearchParams<{ result?: string }>();
   const [busy, setBusy] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const claimInFlight = useRef(false);
   const [claimMessageIndex, setClaimMessageIndex] = useState(0);
   const claimMessageOpacity = useRef(new Animated.Value(1)).current;
   const [claimed, setClaimed] = useState(false);
@@ -82,19 +89,35 @@ export default function PracticeResultScreen() {
   });
 
   const claimProgress = async () => {
-    if (!payload || claiming || claimed) return;
+    if (!payload || claimInFlight.current || claimed) return;
+    claimInFlight.current = true;
     setClaiming(true);
     setError("");
     try {
       const token = await AsyncStorage.getItem("kido.authToken");
-      if (!token) throw new Error("Please sign in to continue.");
-      const result = await postCompletePractice(payload.session.id, token, payload.pendingAnswers ?? []);
+      if (!token) throw Object.assign(new Error("Missing authentication token."), { status: 401 });
+
+      let result: PracticeCompleteResponse | null = null;
+      for (let attempt = 0; attempt <= claimRetryDelays.length; attempt += 1) {
+        try {
+          result = await postCompletePractice(payload.session.id, token, payload.pendingAnswers ?? []);
+          break;
+        } catch (reason) {
+          if (!shouldRetryClaim(reason) || attempt === claimRetryDelays.length) throw reason;
+          await new Promise<void>((resolve) => setTimeout(resolve, claimRetryDelays[attempt]));
+        }
+      }
+      if (!result) throw new Error("Practice completion returned no result.");
       await recordCompletedPracticeSection(payload.session);
       setSavedResult(result);
       setClaimed(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save your progress. Please try again.");
+      const status = Number((reason as { status?: number } | null)?.status);
+      setError(status === 401 || status === 403
+        ? "Please sign in again to save your progress."
+        : "We couldn't save your progress yet. Please check your connection and try again.");
     } finally {
+      claimInFlight.current = false;
       setClaiming(false);
     }
   };
@@ -134,7 +157,7 @@ export default function PracticeResultScreen() {
         {error ? <AppText style={styles.error}>{error}</AppText> : null}
         {!claimed ? (
           <Pressable disabled={claiming} onPress={() => { playPressSound(); void claimProgress(); }} style={[styles.claimButton, claiming && { opacity: 0.65 }]}>
-            {claiming ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator color="#3d2d12" /><AppText style={styles.claimButtonText}>Saving...</AppText></View> : <AppText style={styles.claimButtonText}>Claim</AppText>}
+            {claiming ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator color="#3d2d12" /><AppText style={styles.claimButtonText}>Saving...</AppText></View> : <AppText style={styles.claimButtonText}>{error ? "Try again" : "Claim"}</AppText>}
           </Pressable>
         ) : <>
           <Pressable disabled={busy} onPress={() => { playPressSound(); void again(); }} style={[styles.primary, busy && { opacity: 0.65 }]}>{busy ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator color="white" /><AppText style={styles.primaryText}>Starting...</AppText></View> : <AppText style={styles.primaryText}>Practice again</AppText>}</Pressable>

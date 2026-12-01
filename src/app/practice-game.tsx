@@ -6,7 +6,7 @@ import { Animated, Image, Pressable, ScrollView, StyleSheet, View, type ImageSou
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppText from "../components/app-text";
 import PracticeLoading from "../components/practice-loading";
-import { getPracticeSession, type PracticeAnswerInput } from "../lib/api";
+import { getGradeSubjects, getPracticeSession, getPracticeTopic, getUserMe, type PracticeAnswerInput, type PracticeSubject, type PracticeTopic } from "../lib/api";
 import { useAudioPreferences } from "../lib/audio-preferences";
 import { API_BASE } from "../lib/config";
 import { useKidoLanguage } from "../lib/language-context";
@@ -49,6 +49,58 @@ function toErrorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : "Could not save your answer. Please try again.";
 }
 
+function unwrapPracticeTopic(response: any): any {
+  return response?.topic ?? response?.data?.topic ?? response?.data ?? response;
+}
+
+function getTopicSubject(topic: any): PracticeSubject | null {
+  const subject = topic?.subject ?? topic?.Subject;
+  if (!subject || typeof subject !== "object" || subject.id == null || typeof subject.name !== "string") return null;
+  return {
+    id: subject.id,
+    name: subject.name,
+    swahiliName: typeof subject.swahiliName === "string"
+      ? subject.swahiliName
+      : typeof subject.translations?.SW?.name === "string" ? subject.translations.SW.name : undefined,
+  };
+}
+
+function getTopicSubjectId(topic: any): string | null {
+  const subjectId = topic?.subjectId ?? topic?.subject_id ?? topic?.subject?.id ?? topic?.Subject?.id;
+  return subjectId == null ? null : String(subjectId);
+}
+
+function getLocalizedSubjectName(subject: PracticeSubject | null | undefined, language: string): string {
+  if (!subject) return "";
+  return language === "SW" ? subject.swahiliName?.trim() || subject.name.trim() : subject.name.trim();
+}
+
+function isEnglishSubjectName(...names: Array<string | undefined>): boolean {
+  const englishSubjectNames = new Set(["english", "englishlanguage", "kiingereza", "kingereza"]);
+  return names.some((name) => {
+    if (!name) return false;
+    const normalizedName = name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z]/g, "");
+    return englishSubjectNames.has(normalizedName);
+  });
+}
+
+function isSwahiliSubjectName(...names: Array<string | undefined>): boolean {
+  const swahiliSubjectNames = new Set(["swahili", "swahililanguage", "kiswahili", "kiswahililanguage"]);
+  return names.some((name) => {
+    if (!name) return false;
+    const normalizedName = name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z]/g, "");
+    return swahiliSubjectNames.has(normalizedName);
+  });
+}
+
 export default function PracticeGameScreen() {
   const router = useRouter();
   const darkTheme = useDarkTheme();
@@ -69,6 +121,8 @@ export default function PracticeGameScreen() {
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
   const [answeredIds, setAnsweredIds] = useState<string[]>([]);
   const [advancing, setAdvancing] = useState(false);
+  const [subjectsById, setSubjectsById] = useState<Record<string, PracticeSubject>>({});
+  const [topicsById, setTopicsById] = useState<Record<string, PracticeTopic>>({});
   const [answerReveal] = useState(() => new Animated.Value(1));
   const pendingAnswers = useRef<PracticeAnswerInput[]>([]);
   const correctAnswers = useRef(0);
@@ -158,7 +212,102 @@ export default function PracticeGameScreen() {
     return () => { active = false; };
   }, [router, sessionId]);
 
+  useEffect(() => {
+    if (!payload) return;
+    let active = true;
+
+    void (async () => {
+      const sessionSubjectId = payload.session.subjectId == null ? null : String(payload.session.subjectId);
+      const questionTopicIds = [...new Set(payload.questions
+        .map((item) => item.topicId == null ? null : String(item.topicId))
+        .filter((topicId): topicId is string => Boolean(topicId)))];
+      const topicMetadata = new Map<string, PracticeTopic>();
+      const topicIdsToLoad = payload.session.mode === "SUBJECT" ? [] : questionTopicIds;
+
+      await Promise.all(topicIdsToLoad.map(async (topicId) => {
+        try {
+          const topic = unwrapPracticeTopic(await getPracticeTopic(topicId));
+          if (!topic || typeof topic !== "object") return;
+          const subject = getTopicSubject(topic);
+          const subjectId = getTopicSubjectId(topic);
+          topicMetadata.set(topicId, {
+            id: topic.id ?? topicId,
+            subjectId: subjectId ?? subject?.id,
+            subject,
+          });
+        } catch {
+          // Subject labels are supplemental; a topic lookup must not block Practice.
+        }
+      }));
+
+      const neededSubjectIds = new Set<string>();
+      if (sessionSubjectId) neededSubjectIds.add(sessionSubjectId);
+      for (const topic of topicMetadata.values()) {
+        if (topic.subjectId != null && (language === "SW" || !getLocalizedSubjectName(topic.subject, language))) {
+          neededSubjectIds.add(String(topic.subjectId));
+        }
+      }
+
+      let subjects: PracticeSubject[] = [];
+      if (neededSubjectIds.size > 0) {
+        try {
+          const token = await AsyncStorage.getItem("kido.authToken");
+          if (token) {
+            const userResponse: any = await getUserMe(token);
+            const user = userResponse?.user ?? userResponse?.data?.user ?? userResponse?.data ?? userResponse;
+            const gradeId = user?.gradeId ?? user?.grade?.id;
+            if (gradeId != null) {
+              const gradeResponse: any = await getGradeSubjects(gradeId);
+              const items = Array.isArray(gradeResponse?.subjects)
+                ? gradeResponse.subjects
+                : Array.isArray(gradeResponse?.data)
+                  ? gradeResponse.data
+                  : Array.isArray(gradeResponse) ? gradeResponse : [];
+              subjects = items.flatMap((item: any) => {
+                const subject = item?.subject ?? item?.Subject ?? item?.subjectDetails ?? item;
+                const id = item?.subjectId ?? subject?.id ?? item?.id;
+                const name = subject?.name ?? item?.name ?? item?.subjectName ?? subject?.title ?? item?.title;
+                if (id == null || typeof name !== "string" || !neededSubjectIds.has(String(id))) return [];
+                const swahiliName = item?.translations?.SW?.name ?? subject?.translations?.SW?.name;
+                return [{
+                  id,
+                  name,
+                  swahiliName: typeof swahiliName === "string" ? swahiliName : undefined,
+                }];
+              });
+            }
+          }
+        } catch {
+          // Keep the question playable when subject metadata is unavailable.
+        }
+      }
+
+      if (!active) return;
+      setTopicsById(Object.fromEntries(topicMetadata));
+      setSubjectsById(Object.fromEntries(subjects.map((subject) => [String(subject.id), subject])));
+    })();
+
+    return () => { active = false; };
+  }, [language, payload]);
+
   const question = payload?.questions[index];
+  const questionTopicId = question?.topicId == null ? null : String(question.topicId);
+  const questionTopic = questionTopicId ? topicsById[questionTopicId] : undefined;
+  const displayedSubject = payload?.session.subjectId == null
+    ? undefined
+    : subjectsById[String(payload.session.subjectId)];
+  const questionSubjectName = getLocalizedSubjectName(questionTopic?.subject, language)
+    || getLocalizedSubjectName(questionTopic?.subjectId == null ? undefined : subjectsById[String(questionTopic.subjectId)], language)
+    || getLocalizedSubjectName(displayedSubject, language);
+  const questionSubject = questionTopic?.subject
+    ?? (questionTopic?.subjectId == null ? undefined : subjectsById[String(questionTopic.subjectId)])
+    ?? displayedSubject;
+  const isEnglishQuestion = isEnglishSubjectName(questionSubject?.name, questionSubject?.swahiliName, questionSubjectName);
+  const isSwahiliQuestion = isSwahiliSubjectName(questionSubject?.name, questionSubject?.swahiliName, questionSubjectName);
+  const trueFalseLabels = useMemo(
+    () => isSwahiliQuestion ? ["Kweli", "Si kweli"] : isEnglishQuestion || language !== "SW" ? ["True", "False"] : ["Kweli", "Si kweli"],
+    [isEnglishQuestion, isSwahiliQuestion, language],
+  );
   const code = question?.gameType.code.toUpperCase();
   const options = useMemo(() => [...(question?.options ?? [])].sort((left, right) => left.order - right.order), [question]);
   const answerImages = useMemo(() => options.map((option) => {
@@ -168,8 +317,8 @@ export default function PracticeGameScreen() {
   const allOptionsHaveImages = answerImages.length > 1 && answerImages.every((images) => images.length > 0);
   const questionType = code === "TRUE_FALSE" ? "true-false" : code === "IMAGE_CHOICE" && allOptionsHaveImages ? "image-choice" : "multiple-choice";
   const answers = useMemo(() => questionType === "true-false"
-    ? (language === "SW" ? ["Kweli", "Si kweli"] : ["True", "False"])
-    : questionType === "image-choice" ? options.map((option) => option.id) : options.map((option) => option.text?.trim() || option.id), [language, options, questionType]);
+    ? trueFalseLabels
+    : questionType === "image-choice" ? options.map((option) => option.id) : options.map((option) => option.text?.trim() || option.id), [options, questionType, trueFalseLabels]);
   const mediaImages = useMemo(() => (question?.media ?? []).filter((item) => item.type === "IMAGE").sort((a, b) => a.order - b.order).map((item) => imageSource(item.url)).filter((item): item is { uri: string } => Boolean(item)), [question]);
 
   useEffect(() => {
@@ -200,7 +349,7 @@ export default function PracticeGameScreen() {
         : selectedOption?.isCorrect === true;
       const correctOption = options.find((option) => option.isCorrect);
       const localCorrectAnswer = questionType === "true-false"
-        ? (question.trueFalseAnswer ? (language === "SW" ? "Kweli" : "True") : (language === "SW" ? "Si kweli" : "False"))
+        ? trueFalseLabels[question.trueFalseAnswer ? 0 : 1]
         : questionType === "image-choice"
           ? correctOption?.id || ""
           : correctOption?.text?.trim() || correctOption?.id || "";
@@ -256,7 +405,7 @@ export default function PracticeGameScreen() {
     : Boolean(correctOption);
   const correctAnswer = (localFeedback?.correctAnswer ?? (answerRevealed
     ? questionType === "true-false"
-      ? (question.trueFalseAnswer ? (language === "SW" ? "Kweli" : "True") : (language === "SW" ? "Si kweli" : "False"))
+      ? trueFalseLabels[question.trueFalseAnswer ? 0 : 1]
       : questionType === "image-choice" ? correctOption?.id ?? "" : correctOption?.text?.trim() || correctOption?.id || ""
     : "")).toLowerCase();
   const promptLength = question.text.length;
@@ -290,7 +439,7 @@ export default function PracticeGameScreen() {
         <ScrollView style={styles.questionScroll} contentContainerStyle={styles.questionContent} showsVerticalScrollIndicator={false}>
         <View style={[styles.questionCard, darkTheme && styles.darkCard]}>
           <View style={styles.questionMeta}>
-            <AppText style={styles.questionNumber}>QUESTION {index + 1}</AppText>
+            <AppText translate={!questionSubjectName} style={styles.questionNumber}>{questionSubjectName || `QUESTION ${index + 1}`}</AppText>
           </View>
           {!hasInlineImages && mediaImages[0] ? <PracticeZoomImage source={mediaImages[0]} style={[styles.questionMedia, promptLength > 120 && styles.compactQuestionMedia]} /> : null}
           {!isImageEquation && leadingImages.length ? <View style={styles.leadingImageRow}>
@@ -332,7 +481,7 @@ export default function PracticeGameScreen() {
                 >
                   <AppText style={[styles.answerLetter, darkTheme && styles.darkLetter, (showCorrect || showWrong) && styles.answerLetterActive]}>{String.fromCharCode(65 + answerIndex)}</AppText>
                   {questionType === "image-choice" && answerImages[answerIndex]?.length ? <View style={styles.answerImageGroup}>{answerImages[answerIndex].map((source, imageIndex) => <PracticeZoomImage key={`${option?.id ?? answer}-${imageIndex}`} source={source} style={styles.answerImage} />)}</View> : null}
-                  {questionType !== "image-choice" || isSelected || answerRevealed ? <AppText translate={questionType !== "image-choice"} style={[styles.answerText, darkTheme && styles.darkText]}>{questionType === "image-choice" ? (option?.text?.trim() || "") : answer}</AppText> : null}
+                  {questionType !== "image-choice" || isSelected || answerRevealed ? <AppText translate={questionType !== "image-choice" && !(questionType === "true-false" && (isEnglishQuestion || isSwahiliQuestion))} style={[styles.answerText, darkTheme && styles.darkText]}>{questionType === "image-choice" ? (option?.text?.trim() || "") : answer}</AppText> : null}
                   {(showCorrect || showRevealedCorrect) ? <Image source={require("../assets/correct2.png")} style={styles.answerCheckImage} resizeMode="contain" /> : null}
                   {(showWrong || showRevealedWrong) ? <AppText style={[styles.answerCheck, styles.answerWrongMark]}>×</AppText> : null}
                 </Pressable>
@@ -373,7 +522,7 @@ const styles = StyleSheet.create({
   questionContent: { paddingBottom: 28, gap: 12 },
   questionCard: { width: "100%", maxWidth: 560, alignSelf: "center", backgroundColor: "#fffaf0", borderWidth: 1.5, borderColor: "#efd58f", borderRadius: 24, padding: 20, marginBottom: 2 },
   questionMeta: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-  questionNumber: { color: "#478943", backgroundColor: "#e8f3df", overflow: "hidden", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, fontFamily: "FredokaBold", letterSpacing: 0.6, fontSize: 11 },
+  questionNumber: { maxWidth: "100%", flexShrink: 1, color: "#478943", backgroundColor: "#e8f3df", overflow: "hidden", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, fontFamily: "FredokaBold", letterSpacing: 0.6, fontSize: 11 },
   questionMedia: { width: "100%", height: 170, marginBottom: 14 },
   zoomedPracticeImage: { transform: [{ scale: 2.5 }], zIndex: 20, elevation: 20 },
   compactQuestionMedia: { height: 110, marginBottom: 10 },

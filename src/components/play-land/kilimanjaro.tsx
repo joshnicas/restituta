@@ -143,7 +143,27 @@ const wrapWebQuestion = (question: string, maxLineLength = 36) => {
   return lines.join("\n");
 };
 
-const toPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN"): PlayableQuestion | null => {
+const isEnglishSubjectName = (subjectName?: string | null): boolean => {
+  if (!subjectName) return false;
+  const normalizedName = subjectName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  return ["english", "englishlanguage", "kiingereza", "kingereza"].includes(normalizedName);
+};
+
+const isSwahiliSubjectName = (subjectName?: string | null): boolean => {
+  if (!subjectName) return false;
+  const normalizedName = subjectName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  return ["swahili", "swahililanguage", "kiswahili", "kiswahililanguage"].includes(normalizedName);
+};
+
+const toPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN", subjectName?: string | null): PlayableQuestion | null => {
   const code = question.gameType.code.toUpperCase();
   const images = question.media
     .filter((media) => media.type === "IMAGE")
@@ -153,7 +173,8 @@ const toPlayableQuestion = (question: GameQuestion, language: "EN" | "SW" = "EN"
   const prompt = question.text.trim();
 
   if (code === "TRUE_FALSE" && question.trueFalseAnswer !== null && question.trueFalseAnswer !== undefined) {
-    const answers = language === "SW" ? ["Kweli", "Si kweli"] : ["True", "False"];
+    const useSwahiliLabels = isSwahiliSubjectName(subjectName) || (language === "SW" && !isEnglishSubjectName(subjectName));
+    const answers = useSwahiliLabels ? ["Kweli", "Si kweli"] : ["True", "False"];
     return {
       id: question.id,
       type: "true-false",
@@ -916,7 +937,7 @@ export default function Kilimanjaro({
     setLevelAttemptMessage(null);
   };
 
-  const loadRound = async (levelId: string | number) => {
+  const loadRound = async (levelId: string | number, subjectName = selectedSubject) => {
     try {
       setIsLoadingQuestions(true);
       setRoundError(null);
@@ -934,7 +955,7 @@ export default function Kilimanjaro({
       }
       const playable = response.questions
         .filter((question) => question.active !== false)
-        .map((question) => toPlayableQuestion(question, language))
+        .map((question) => toPlayableQuestion(question, language, subjectName))
         .filter((question): question is PlayableQuestion => question !== null);
       const selected = shuffle(playable).slice(0, 10);
       if (selected.length === 0) {
@@ -1020,7 +1041,7 @@ export default function Kilimanjaro({
       setRoundError(getPlayLandErrorMessage(error, "Could not prepare level progress."));
     });
 
-    const loaded = await loadRound(level.id);
+    const loaded = await loadRound(level.id, subject);
     if (loaded) {
       setShowRoundStart(true);
     }
@@ -1717,6 +1738,7 @@ export default function Kilimanjaro({
             reveal={answerReveal}
             isWeb={isWeb}
             responsiveScale={largeWebScale}
+            mwanzaLayout={mwanzaLayout}
             correctAnswer={questions[currentQuestionIndex].correct}
             onAnswer={(isCorrect: boolean) => {
               playAnswerSound(isCorrect);

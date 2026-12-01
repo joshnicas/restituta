@@ -328,7 +328,7 @@ export default function Answers({
               isWeb && styles.webAnswerSlot,
               {
                 opacity: reveal,
-                position: mwanzaWeb ? "relative" : undefined,
+                position: mwanzaWeb ? "relative" : "absolute",
                 top: mwanzaWeb ? undefined : undefined,
                 marginTop: mwanzaWeb ? 0 : undefined,
                 transform: mwanzaWeb
