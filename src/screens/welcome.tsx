@@ -8,6 +8,8 @@ import {
   Animated,
   Image,
   Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +23,7 @@ import AppText from "../components/app-text";
 import KidoAnimatedLogo from "../components/kido-animated-logo";
 import PlayerAvatar from "../components/player-avatar";
 import WelcomeSkeleton from "../components/welcome-skeleton";
+import { getSubscriptionPlans, type SubscriptionPlan } from "../lib/api";
 import { useKidoLanguage } from "../lib/language-context";
 import { parseSelectedPlayer, type SelectedPlayer } from "../lib/selected-player";
 
@@ -34,6 +37,8 @@ const giftIcon = require("../assets/gift.png");
 const drumIcon = require("../assets/drum.png");
 const mapIcon = require("../assets/3d-map.png");
 const gpsLocationIcon = require("../assets/gps-location.png");
+const playStoreQrImage = require("../assets/kido-play-qr.png");
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.joshnicas.kido&pcampaignid=web_share";
 const kilimanjaroImage = require("../assets/lands/kilimanjaro.png");
 const mwanzaImage = require("../assets/lands/mwanza.png");
 
@@ -51,6 +56,7 @@ const LOWER_ASSETS = [
   homeAdventureScreenshot,
   mwanzaLandScreenshot,
   kilimanjaroGameScreenshot,
+  playStoreQrImage,
 ];
 
 const WELCOME_PRELOAD_ASSETS = [
@@ -61,6 +67,12 @@ const WELCOME_PRELOAD_ASSETS = [
   require("../assets/players/profile2.png"),
   require("../assets/players/profile3.png"),
   require("../assets/players/profile4.png"),
+];
+
+const DEFAULT_PRICING_PLANS: SubscriptionPlan[] = [
+  { id: "monthly", code: "month", name: "1 month", price: 1000, currency: "TSh", duration: 1, durationUnit: "MONTH" },
+  { id: "half-year", code: "half-year", name: "6 months", price: 5000, currency: "TSh", duration: 6, durationUnit: "MONTH" },
+  { id: "year", code: "year", name: "1 year", price: 10000, currency: "TSh", duration: 12, durationUnit: "MONTH" },
 ];
 
 interface HeroBuddy {
@@ -237,10 +249,68 @@ export default function WelcomeScreen() {
   const canApplyWebBreakpoints = Platform.OS !== "web" || hasMounted;
   const isLargeScreen = canApplyWebBreakpoints && responsiveWidth >= 960;
   const isTablet = canApplyWebBreakpoints && responsiveWidth >= 640;
+  const showQrPanel = Platform.OS === "web" && canApplyWebBreakpoints && responsiveWidth >= 1280;
+  const isMobileWeb = Platform.OS === "web" && canApplyWebBreakpoints && responsiveWidth < 640;
   const { language, setLanguage } = useKidoLanguage();
 
   const [selectedHero, setSelectedHero] = useState<SelectedPlayer>(1);
   const [activeScreenshotIndex, setActiveScreenshotIndex] = useState(0);
+  const [qrPanelExpanded, setQrPanelExpanded] = useState(true);
+  const [mobileGetKidoVisible, setMobileGetKidoVisible] = useState(false);
+  const lastScrollY = useRef(0);
+  const mobileBarTranslateY = useRef(new Animated.Value(72)).current;
+  const mobileBarOpacity = useRef(new Animated.Value(0)).current;
+  const [pricingPlans, setPricingPlans] = useState<SubscriptionPlan[]>(DEFAULT_PRICING_PLANS);
+
+  const handleWelcomeScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const nextScrollY = event.nativeEvent.contentOffset.y;
+    if (isMobileWeb) {
+      if (nextScrollY <= 40) {
+        setMobileGetKidoVisible(false);
+      } else if (nextScrollY > lastScrollY.current + 2) {
+        setMobileGetKidoVisible(true);
+      } else if (nextScrollY < lastScrollY.current - 2) {
+        setMobileGetKidoVisible(false);
+      }
+    }
+    lastScrollY.current = nextScrollY;
+  };
+
+  useEffect(() => {
+    if (!isMobileWeb) {
+      lastScrollY.current = 0;
+      setMobileGetKidoVisible(false);
+    }
+  }, [isMobileWeb]);
+
+  useEffect(() => {
+    const animation = Animated.parallel([
+      Animated.timing(mobileBarTranslateY, {
+        toValue: mobileGetKidoVisible ? 0 : 72,
+        duration: mobileGetKidoVisible ? 240 : 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(mobileBarOpacity, {
+        toValue: mobileGetKidoVisible ? 1 : 0,
+        duration: mobileGetKidoVisible ? 220 : 160,
+        useNativeDriver: true,
+      }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [mobileBarOpacity, mobileBarTranslateY, mobileGetKidoVisible]);
+
+  useEffect(() => {
+    let active = true;
+    void getSubscriptionPlans()
+      .then((plans) => {
+        if (active && plans.length) setPricingPlans(plans);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Preloading & Skeleton Loading state
   const [imagesLoaded, setImagesLoaded] = useState(false);
@@ -404,7 +474,9 @@ export default function WelcomeScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, isMobileWeb && styles.scrollContentWithFloatingCta]}
+        onScroll={handleWelcomeScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
       >
         {/* Top Navbar */}
@@ -473,18 +545,6 @@ export default function WelcomeScreen() {
           <View style={[styles.heroContentGrid, isLargeScreen && styles.heroContentGridWide]}>
             {/* Left Column: Headlines, CTA, Avatars */}
             <View style={[styles.heroLeftCol, isLargeScreen && styles.heroLeftColWide]}>
-              {/* Badge pill */}
-              <View style={styles.badgePill}>
-                <AppText translate={false} style={styles.badgePillEmoji}>
-                  ✨
-                </AppText>
-                <AppText translate={false} style={styles.badgePillText}>
-                  {isSw
-                    ? "Safari ya Kujifunza Tanzania"
-                    : "Tanzania’s Fun Learning Adventure"}
-                </AppText>
-              </View>
-
               {/* Big Headline */}
               <AppText translate={false} accessibilityRole="header" style={styles.heroTitle}>
                 {isSw ? "Michezo ya Kujifunza ya Watoto.  Karibu Kido!" : "Fun Educational Games for Kids.  Welcome to Kido!"}
@@ -495,130 +555,30 @@ export default function WelcomeScreen() {
                   : "The ultimate learning adventure for curious minds! Explore magical worlds, play educational games, solve fun challenges, sing joyful songs, and earn shining stars while learning through play."}
               </AppText>
 
-              {Platform.OS === "web" ? <View style={styles.downloadCard}>
-                <View style={styles.downloadOptions}>
-                  <Pressable
-                    style={styles.downloadOption}
-                    accessibilityRole="link"
-                    accessibilityLabel="Download Kido from Google Play"
-                    onPress={() => void Linking.openURL("https://play.google.com/store/apps/details?id=com.joshnicas.kido&pcampaignid=web_share").catch(() => undefined)}
-                  >
-                    <View style={[styles.downloadOptionIcon, styles.playStoreIcon]}>
-                      <Svg width={27} height={27} viewBox="0 0 100 100" accessibilityLabel="Google Play logo">
-                        <Path d="M42.714 48.203.38 92.557a11.483 11.483 0 0 0 16.814 6.815l47.635-27.13z" fill="#EA4335" />
-                        <Path d="m85.523 40.663-20.6-11.798-23.187 20.348 23.281 22.965L85.46 60.506a11.199 11.199 0 0 0 .063-19.843z" fill="#FBBC04" />
-                        <Path d="M.379 8.391A11 11 0 0 0 0 11.294v78.361c.003.98.13 1.955.379 2.902L44.165 49.34z" fill="#4285F4" />
-                        <Path d="m43.03 50.474 21.893-21.609L17.35 1.61A11.74 11.74 0 0 0 11.45 0 11.48 11.48 0 0 0 .38 8.36z" fill="#34A853" />
-                      </Svg>
-                    </View>
-                    <View style={styles.downloadOptionCopy}>
-                      <AppText translate={false} style={styles.downloadOptionTitle}>Google Play</AppText>
-                      <AppText translate={false} style={styles.downloadOptionDetail}>
-                        {isSw ? "Simu na tableti za Android" : "Android phones & tablets"}
-                      </AppText>
-                    </View>
-                    <View style={styles.downloadComingSoon}>
-                      <AppText translate={false} style={styles.downloadComingSoonText}>
-                        {isSw ? "Pakua" : "Download"}
-                      </AppText>
-                    </View>
-                  </Pressable>
-                  <View style={styles.downloadOption}>
-                    <View style={[styles.downloadOptionIcon, styles.windowsIcon]}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" accessibilityLabel="Windows logo">
-                        <Path d="M2 5.1 10.4 4v7.8H2V5.1Zm9.6-1.3L22 2.4v9.4H11.6V3.8ZM2 12.8h8.4v7.8L2 19.4v-6.6Zm9.6 0H22v9.4l-10.4-1.4v-8Z" fill="#0878D1" />
-                      </Svg>
-                    </View>
-                    <View style={styles.downloadOptionCopy}>
-                      <AppText translate={false} style={styles.downloadOptionTitle}>
-                        {isSw ? "Programu ya Windows" : "Windows desktop app"}
-                      </AppText>
-                      <AppText translate={false} style={styles.downloadOptionDetail}>
-                        {isSw ? "Kwa kompyuta yako" : "For your computer"}
-                      </AppText>
-                    </View>
-                    <View style={styles.downloadComingSoon}>
-                      <AppText translate={false} style={styles.downloadComingSoonText}>
-                        {isSw ? "Kiungo kinakuja" : "Link coming soon"}
-                      </AppText>
-                    </View>
-                  </View>
-                  <View style={styles.downloadOption}>
-                    <View style={[styles.downloadOptionIcon, styles.macIcon]}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" accessibilityLabel="Apple logo">
-                        <Path d="M18.71 19.5c-.83 1.24-1.71 2.47-3.05 2.49-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53-1.71-2.47-3.02-6.99-1.26-10.03.87-1.52 2.43-2.48 4.12-2.5 1.28-.02 2.49.87 3.29.87.79 0 2.27-1.07 3.82-.91.65.03 2.48.26 3.65 1.98-.09.06-2.18 1.27-2.16 3.78.03 3 2.63 4 2.66 4.01-.02.07-.42 1.44-1.37 2.81M14.98 3.5c.69-.83 1.15-1.99 1.02-3.15-1 .04-2.21.67-2.92 1.5-.64.74-1.2 1.92-1.05 3.04 1.11.08 2.25-.56 2.95-1.39" fill="#1D1D1F" />
-                      </Svg>
-                    </View>
-                    <View style={styles.downloadOptionCopy}>
-                      <AppText translate={false} style={styles.downloadOptionTitle}>
-                        {isSw ? "Programu ya Mac" : "Mac desktop app"}
-                      </AppText>
-                      <AppText translate={false} style={styles.downloadOptionDetail}>
-                        {isSw ? "Kwa kompyuta za Mac" : "For Mac computers"}
-                      </AppText>
-                    </View>
-                    <View style={styles.downloadComingSoon}>
-                      <AppText translate={false} style={styles.downloadComingSoonText}>
-                        {isSw ? "Kiungo kinakuja" : "Link coming soon"}
-                      </AppText>
-                    </View>
-                  </View>
-                </View>
-              </View> : null}
-
               {/* Action Buttons */}
               <View style={styles.heroButtonsWrap}>
                 <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
                   <Pressable
                     style={styles.primaryCtaButton}
-                    accessibilityRole="button"
-                    onPress={handleStartPlaying}
+                    accessibilityRole={Platform.OS === "web" ? "link" : "button"}
+                    accessibilityLabel={Platform.OS === "web" ? (isSw ? "Pata Kido kwenye Google Play" : "Get Kido from Google Play") : undefined}
+                    onPress={() => {
+                      if (Platform.OS === "web") {
+                        void Linking.openURL(GOOGLE_PLAY_URL).catch(() => undefined);
+                      } else {
+                        handleStartPlaying();
+                      }
+                    }}
                   >
                     <AppText translate={false} style={styles.primaryCtaText}>
-                      {isSw ? "Anza Safari Sasa!" : "Start Adventure!"}
+                      {Platform.OS === "web"
+                        ? isSw ? "Pata Kido" : "Get Kido"
+                        : isSw ? "Anza Safari Sasa!" : "Start Adventure!"}
                     </AppText>
                   </Pressable>
                 </Animated.View>
               </View>
 
-              {/* 4 Avatars Cheering Row in Hero */}
-              <View style={styles.heroAvatarsRowWrapper}>
-                <AppText translate={false} style={styles.heroSquadHeader}>
-                  {isSw ? "Kutana na Kikosi Chako: Chagua Rafiki Yako wa Kujifunza!" : "Meet Your Squad: Choose Your Learning Buddy!"}
-                </AppText>
-                <View style={styles.avatarLineupRow}>
-                  {HEROES.map((hero) => {
-                    const isSelected = selectedHero === hero.id;
-                    return (
-                      <Pressable
-                        key={hero.id}
-                        onPress={() => handleSelectHero(hero.id)}
-                        style={[
-                          styles.heroThumbWrap,
-                          isSelected && styles.heroThumbWrapSelected,
-                          { borderColor: isSelected ? hero.accentColor : hero.borderColor },
-                        ]}
-                      >
-                        <PlayerAvatar player={hero.id} width={62} height={70} />
-                        <View style={[styles.heroThumbBadge, { backgroundColor: hero.accentColor }]}>
-                          <AppText translate={false} style={styles.heroThumbName}>
-                            {hero.name}
-                          </AppText>
-                        </View>
-                        {isSelected && (
-                          <View style={styles.activeCheckPill}>
-                            <Image
-                              source={require("../assets/correct2.png")}
-                              style={styles.activeCheckImage}
-                              resizeMode="contain"
-                            />
-                          </View>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
             </View>
 
             {/* Right Column: Hero Smartphone Showcase */}
@@ -1231,6 +1191,81 @@ export default function WelcomeScreen() {
           </View>
         </View>
 
+        {/* Kido Plus plans */}
+        <View style={styles.sectionContainer}>
+          <View style={styles.sectionHeaderWrap}>
+            <View style={[styles.sectionTag, { backgroundColor: "#E8F4E8" }]}>
+              <AppText translate={false} style={[styles.sectionTagText, { color: "#317B4B" }]}>
+                {isSw ? "KIDO PLUS" : "KIDO PLUS"}
+              </AppText>
+            </View>
+            <AppText translate={false} accessibilityRole="header" style={styles.sectionTitle}>
+              {isSw ? "Endelea na safari yako ya kujifunza" : "Keep the learning adventure going"}
+            </AppText>
+            <AppText translate={false} style={styles.sectionSubtitle}>
+              {isSw ? "Watumiaji wapya hupata siku 7 za kujaribu bila malipo." : "New learners get 7 days free to explore Kido Plus."}
+            </AppText>
+          </View>
+
+          <View
+            style={[
+              styles.pricingGrid,
+              isTablet && styles.pricingGridTablet,
+              isLargeScreen && styles.pricingGridWide,
+            ]}
+          >
+            {[...pricingPlans].sort((a, b) => a.duration - b.duration).map((plan) => {
+              const isHalfYear = plan.code === "half-year";
+              const isYear = plan.code === "year";
+              const periodLabel = plan.duration === 1
+                ? (isSw ? "MWEZI 1" : "1 MONTH")
+                : plan.duration === 6
+                  ? (isSw ? "MIEZI 6" : "6 MONTHS")
+                  : plan.duration === 12
+                    ? (isSw ? "MWAKA 1" : "1 YEAR")
+                    : plan.name.toUpperCase();
+              return (
+                <View
+                  key={plan.id}
+                  style={[
+                    styles.pricingCard,
+                    isTablet && styles.pricingCardTablet,
+                    isLargeScreen && styles.pricingCardWide,
+                    isHalfYear && styles.pricingCardFeatured,
+                    isYear && styles.pricingCardBest,
+                  ]}
+                >
+                  <View style={styles.pricingBadgeSlot}>
+                    {isHalfYear || isYear ? (
+                      <View style={[styles.pricingBadge, isYear && styles.pricingBadgeBest]}>
+                        <AppText
+                          translate={false}
+                          style={[styles.pricingBadgeText, isYear && styles.pricingBadgeBestText]}
+                        >
+                          {isYear
+                            ? (isSw ? "THAMANI BORA" : "BEST VALUE")
+                            : (isSw ? "OKOA 17%" : "SAVE 17%")}
+                        </AppText>
+                      </View>
+                    ) : null}
+                  </View>
+                  <AppText translate={false} style={styles.pricingPeriod}>
+                    {periodLabel}
+                  </AppText>
+                  <View style={styles.pricingAmountRow}>
+                    <AppText translate={false} style={styles.pricingCurrency}>
+                      {plan.currency}
+                    </AppText>
+                    <AppText translate={false} style={styles.pricingAmount}>
+                      {plan.price.toLocaleString("en-TZ")}
+                    </AppText>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
         {/* SECTION 8: GRAND FINALE CALL TO ACTION */}
         <View style={styles.grandCtaContainer}>
           <View style={styles.grandCtaCard}>
@@ -1395,6 +1430,64 @@ export default function WelcomeScreen() {
         </View>
       </ScrollView>
 
+      {showQrPanel && (
+        <View style={styles.qrDownloadPanel}>
+          <View style={styles.qrPanelHeader}>
+            <AppText translate={false} style={styles.qrPanelTitle}>
+              {isSw ? "Pata Kido" : "Get Kido"}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={qrPanelExpanded ? "Collapse app download QR code" : "Expand app download QR code"}
+              accessibilityState={{ expanded: qrPanelExpanded }}
+              onPress={() => setQrPanelExpanded((expanded) => !expanded)}
+              style={styles.qrPanelToggle}
+            >
+              <AppText translate={false} style={styles.qrPanelToggleText}>
+                {qrPanelExpanded ? "×" : "‹"}
+              </AppText>
+            </Pressable>
+          </View>
+          {qrPanelExpanded ? (
+            <View style={styles.qrPanelBody}>
+              <Image
+                source={playStoreQrImage}
+                style={styles.qrCodeImage}
+                accessibilityLabel="Scan to open Kido on Google Play"
+              />
+              <AppText translate={false} style={styles.qrPanelCaption}>
+                {isSw ? "Changanua ili kupakua" : "Scan to install"}
+              </AppText>
+              <AppText translate={false} style={styles.qrPanelDetail}>
+                {isSw ? "Kido kwenye Google Play" : "Kido from Google Play"}
+              </AppText>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {isMobileWeb && (
+        <Animated.View
+          pointerEvents={mobileGetKidoVisible ? "box-none" : "none"}
+          accessibilityElementsHidden={!mobileGetKidoVisible}
+          style={[
+            styles.mobileGetKidoContainer,
+            { opacity: mobileBarOpacity, transform: [{ translateY: mobileBarTranslateY }] },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={isSw ? "Pata Kido kutoka Google Play" : "Get Kido from Google Play"}
+            onPress={() => void Linking.openURL(GOOGLE_PLAY_URL).catch(() => undefined)}
+            style={styles.mobileGetKidoButton}
+          >
+            <AppText translate={false} style={styles.mobileGetKidoText}>
+              {isSw ? "Pata Kido" : "Get Kido"}
+            </AppText>
+          </Pressable>
+        </Animated.View>
+      )}
+
       {/* Full-Page Shimmering Skeleton Loader while images are preloading */}
       {!skeletonDone && (
         <Animated.View
@@ -1422,6 +1515,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 48,
+  },
+  scrollContentWithFloatingCta: {
+    paddingBottom: 112,
   },
 
   // Navbar
@@ -1563,26 +1659,6 @@ const styles = StyleSheet.create({
     width: "42%",
     marginTop: 0,
   },
-  badgePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1.5,
-    borderColor: "#FDE68A",
-    borderRadius: 22,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    marginBottom: 14,
-    gap: 6,
-  },
-  badgePillEmoji: {
-    fontSize: 14,
-  },
-  badgePillText: {
-    fontFamily: "FredokaBold",
-    fontSize: 13,
-    color: "#92400E",
-  },
   heroTitle: {
     fontFamily: "FredokaBold",
     fontSize: 42,
@@ -1600,45 +1676,103 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     marginBottom: 20,
   },
-  downloadCard: {
-    width: "100%",
-    maxWidth: 620,
-    padding: 16,
-    marginBottom: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.78)",
-    borderWidth: 1.5,
-    borderColor: "#F3D58A",
-    borderRadius: 22,
-    shadowColor: "#7C4A13",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
+  qrDownloadPanel: {
+    position: "absolute",
+    top: 116,
+    right: 12,
+    zIndex: 80,
+    width: 164,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E7E5E4",
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#292524",
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6,
   },
-  downloadOptions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  downloadOption: {
-    flexGrow: 1,
-    flexBasis: 250,
-    minHeight: 74,
+  qrPanelHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    backgroundColor: "#FFFBF0",
-    borderWidth: 1,
-    borderColor: "#F0DFB8",
-    borderRadius: 16,
+    justifyContent: "space-between",
+    marginBottom: 8,
   },
-  downloadOptionIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  playStoreIcon: { backgroundColor: "#E7F4E8" },
-  windowsIcon: { backgroundColor: "#E8F0FF" },
-  macIcon: { backgroundColor: "#ECEEF2" },
-  downloadOptionCopy: { flex: 1 },
-  downloadOptionTitle: { color: "#503617", fontFamily: "FredokaBold", fontSize: 13 },
-  downloadOptionDetail: { color: "#806846", fontFamily: "FredokaRegular", fontSize: 11, marginTop: 2 },
-  downloadComingSoon: { alignSelf: "flex-start", backgroundColor: "#FFF1C2", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4 },
-  downloadComingSoonText: { color: "#8A5A1D", fontFamily: "FredokaBold", fontSize: 9 },
+  qrPanelTitle: {
+    color: "#352B26",
+    fontFamily: "FredokaBold",
+    fontSize: 14,
+  },
+  qrPanelToggle: {
+    width: 25,
+    height: 25,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 13,
+    backgroundColor: "#FFF4D0",
+  },
+  qrPanelToggleText: {
+    color: "#A66A00",
+    fontFamily: "FredokaBold",
+    fontSize: 19,
+    lineHeight: 21,
+  },
+  qrPanelBody: {
+    alignItems: "center",
+  },
+  qrCodeImage: {
+    width: 116,
+    height: 116,
+  },
+  qrPanelCaption: {
+    marginTop: 7,
+    color: "#352B26",
+    fontFamily: "FredokaBold",
+    fontSize: 12,
+    textAlign: "center",
+  },
+  qrPanelDetail: {
+    marginTop: 2,
+    color: "#75665B",
+    fontFamily: "FredokaRegular",
+    fontSize: 10,
+    textAlign: "center",
+  },
+  mobileGetKidoContainer: {
+    position: "fixed",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 1000,
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.97)",
+    borderTopWidth: 1,
+    borderTopColor: "#EAE5DC",
+  } as any,
+  mobileGetKidoButton: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+    paddingHorizontal: 30,
+    borderRadius: 30,
+    backgroundColor: "#F2B82D",
+    shadowColor: "#493313",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  mobileGetKidoText: {
+    color: "#493313",
+    fontFamily: "FredokaBold",
+    fontSize: 18,
+  },
   heroButtonsWrap: {
     marginBottom: 20,
   },
@@ -1653,73 +1787,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: "#FFFFFF",
     letterSpacing: 0.5,
-  },
-
-  // 4 Avatars Cheering Lineup in Hero
-  heroAvatarsRowWrapper: {
-    width: "100%",
-    alignItems: "center",
-    marginTop: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.65)",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: "rgba(245, 158, 11, 0.25)",
-  },
-  heroSquadHeader: {
-    fontFamily: "FredokaBold",
-    fontSize: 13,
-    color: "#92400E",
-    marginBottom: 8,
-  },
-  avatarLineupRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "center",
-    gap: 10,
-    flexWrap: "wrap",
-  },
-  heroThumbWrap: {
-    alignItems: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    padding: 5,
-    borderWidth: 2,
-    position: "relative",
-  },
-  heroThumbWrapSelected: {
-    borderWidth: 3,
-    backgroundColor: "#FFFBEB",
-    transform: [{ scale: 1.07 }],
-  },
-  heroThumbBadge: {
-    borderRadius: 9,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginTop: 4,
-  },
-  heroThumbName: {
-    fontFamily: "FredokaBold",
-    fontSize: 10,
-    color: "#FFFFFF",
-  },
-  activeCheckPill: {
-    position: "absolute",
-    top: -6,
-    right: -6,
-    backgroundColor: "#FFFFFF",
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-  activeCheckImage: {
-    width: 14,
-    height: 14,
   },
 
   // Hero Phone Showcase Frame
@@ -2372,6 +2439,97 @@ const styles = StyleSheet.create({
     gap: 8,
     width: "48%",
     minWidth: 240,
+  },
+  pricingGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 14,
+  },
+  pricingGridTablet: {
+    justifyContent: "space-between",
+  },
+  pricingGridWide: {
+    justifyContent: "center",
+    gap: 18,
+  },
+  pricingCard: {
+    width: "100%",
+    maxWidth: 360,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "#EADFCA",
+    paddingHorizontal: 14,
+    paddingVertical: 18,
+    minHeight: 168,
+    shadowColor: "#493313",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  pricingCardFeatured: {
+    backgroundColor: "#FFF9E8",
+    borderColor: "#F0B92F",
+  },
+  pricingCardBest: {
+    backgroundColor: "#EFF8EF",
+    borderColor: "#7EB989",
+  },
+  pricingBadgeSlot: {
+    height: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 5,
+  },
+  pricingBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 9,
+    backgroundColor: "#F2B82D",
+  },
+  pricingBadgeBest: {
+    backgroundColor: "#63AA72",
+  },
+  pricingBadgeText: {
+    color: "#493313",
+    fontFamily: "FredokaBold",
+    fontSize: 9,
+    letterSpacing: 0.5,
+  },
+  pricingBadgeBestText: {
+    color: "#FFFFFF",
+  },
+  pricingCardTablet: {
+    width: "31%",
+  },
+  pricingCardWide: {
+    width: "31%",
+  },
+  pricingPeriod: {
+    fontFamily: "FredokaBold",
+    fontSize: 12,
+    letterSpacing: 1,
+    color: "#75665B",
+    marginBottom: 4,
+  },
+  pricingAmountRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 6,
+  },
+  pricingCurrency: {
+    fontFamily: "FredokaMedium",
+    fontSize: 15,
+    color: "#92400E",
+  },
+  pricingAmount: {
+    fontFamily: "FredokaBold",
+    fontSize: 30,
+    color: "#352B26",
   },
   checkIcon: {
     width: 20,
