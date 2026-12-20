@@ -37,6 +37,30 @@ export class AuthService {
     clearAdminToken();
   }
 
+  listNotifications(): Observable<any> {
+    return this.http.get<any>(`${this.apiBaseUrl}/admin/notifications`, { headers: getAdminHeaders() }).pipe(timeout(15000));
+  }
+
+  createNotification(payload: any): Observable<any> {
+    return this.http.post<any>(`${this.apiBaseUrl}/admin/notifications`, payload, { headers: getAdminHeaders() }).pipe(timeout(30000));
+  }
+
+  sendNotification(id: string): Observable<any> {
+    return this.http.post<any>(`${this.apiBaseUrl}/admin/notifications/${encodeURIComponent(id)}/send`, {}, { headers: getAdminHeaders() }).pipe(timeout(30000));
+  }
+
+  getAutomaticNotificationRules(): Observable<any> {
+    return this.http.get<any>(`${this.apiBaseUrl}/admin/automatic-notifications/rules`, { headers: getAdminHeaders() }).pipe(timeout(15000));
+  }
+
+  updateAutomaticNotificationRule(category: string, rule: any): Observable<any> {
+    return this.http.put<any>(`${this.apiBaseUrl}/admin/automatic-notifications/rules/${encodeURIComponent(category)}`, rule, { headers: getAdminHeaders() }).pipe(timeout(15000));
+  }
+
+  getAutomaticNotificationHistory(): Observable<any> {
+    return this.http.get<any>(`${this.apiBaseUrl}/admin/automatic-notifications/history`, { headers: getAdminHeaders() }).pipe(timeout(15000));
+  }
+
   getUsers(page: number = 1, limit: number = 15): Observable<any> {
     const headers = getAdminHeaders();
 
@@ -72,7 +96,7 @@ export class AuthService {
   getUserById(userId: number): Observable<any> {
     const headers = getAdminHeaders();
 
-    return this.http.get<any>(`${this.apiBaseUrl}/users/${userId}`, { headers }).pipe(timeout(15000));
+    return this.http.get<any>(`${this.apiBaseUrl}/admin/users/${userId}`, { headers }).pipe(timeout(15000));
   }
 
   getUserGameProfile(userId: number): Observable<any> {
@@ -105,6 +129,16 @@ export class AuthService {
 
   getSchoolDistricts(region: string): Observable<any> {
     return this.http.get<any>(`${this.apiBaseUrl}/schools/districts`, { params: { region } }).pipe(timeout(15000));
+  }
+
+  getSchools(params: { region?: string; district?: string; search?: string; page?: number; limit?: number } = {}): Observable<any> {
+    let httpParams = new HttpParams();
+    if (params.region) httpParams = httpParams.set('region', params.region);
+    if (params.district) httpParams = httpParams.set('district', params.district);
+    if (params.search) httpParams = httpParams.set('search', params.search);
+    if (params.page) httpParams = httpParams.set('page', params.page);
+    if (params.limit) httpParams = httpParams.set('limit', params.limit);
+    return this.http.get<any>(`${this.apiBaseUrl}/schools`, { params: httpParams }).pipe(timeout(15000));
   }
 
   getSchoolByCode(schoolCode: string): Observable<any> {

@@ -2,7 +2,7 @@ import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../services/data';
-import { finalize, map, forkJoin } from 'rxjs';
+import { finalize } from 'rxjs';
 import { I18nService } from '../services/i18n.service';
 
 @Component({
@@ -64,36 +64,9 @@ export class UserGameProfile implements OnInit {
   }
 
   loadUserDetailsForProfiles(profiles: any[]): void {
-    if (profiles.length === 0) {
-      this.profiles = [];
-      this.filteredProfiles = [];
-      return;
-    }
-
-    // Fetch user details for each profile
-    const userRequests = profiles.map(profile =>
-      this.authService.getUserById(profile.userId).pipe(
-        map((userResponse) => ({
-          ...profile,
-          userID: userResponse?.user?.userID || userResponse?.userID || profile.userId
-        }))
-      )
-    );
-
-    forkJoin(userRequests).subscribe({
-      next: (enrichedProfiles) => {
-        this.profiles = enrichedProfiles;
-        this.filteredProfiles = [...this.profiles];
-        this.changeDetectorRef.markForCheck();
-      },
-      error: (error) => {
-        console.error('Error loading user details:', error);
-        // If fetching user details fails, use the original profiles
-        this.profiles = profiles;
-        this.filteredProfiles = [...this.profiles];
-        this.changeDetectorRef.markForCheck();
-      }
-    });
+    this.profiles = profiles;
+    this.filteredProfiles = [...profiles];
+    this.changeDetectorRef.markForCheck();
   }
 
   loadAllProfiles(): void {
@@ -119,36 +92,9 @@ export class UserGameProfile implements OnInit {
   }
 
   loadUserDetailsForAllProfiles(profiles: any[]): void {
-    if (profiles.length === 0) {
-      this.allProfiles = [];
-      this.filterProfiles();
-      return;
-    }
-
-    // Fetch user details for each profile
-    const userRequests = profiles.map(profile =>
-      this.authService.getUserById(profile.userId).pipe(
-        map((userResponse) => ({
-          ...profile,
-          userID: userResponse?.user?.userID || userResponse?.userID || profile.userId
-        }))
-      )
-    );
-
-    forkJoin(userRequests).subscribe({
-      next: (enrichedProfiles) => {
-        this.allProfiles = enrichedProfiles;
-        this.filterProfiles();
-        this.changeDetectorRef.markForCheck();
-      },
-      error: (error) => {
-        console.error('Error loading user details:', error);
-        // If fetching user details fails, use the original profiles
-        this.allProfiles = profiles;
-        this.filterProfiles();
-        this.changeDetectorRef.markForCheck();
-      }
-    });
+    this.allProfiles = profiles;
+    this.filterProfiles();
+    this.changeDetectorRef.markForCheck();
   }
 
   filterProfiles(): void {

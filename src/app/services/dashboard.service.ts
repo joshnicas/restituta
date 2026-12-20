@@ -186,7 +186,7 @@ export class DashboardService {
     return this.http.get<any>(`${this.baseUrl}/themes`);
   }
 
-  createGrade(data: { curriculumVersionId: number; name: string; code: string; level: number; stage: string; active?: boolean }): Observable<any> {
+  createGrade(data: { name: string; code: string; level: number; stage: string; active?: boolean }): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/grades`, data, { headers: getAdminHeaders() });
   }
 

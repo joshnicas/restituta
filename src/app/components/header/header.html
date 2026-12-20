@@ -30,6 +30,7 @@
 
       <section class="nav-group">
         <p class="group-title">{{ t('nav.users') }}</p>
+        <a [routerLink]="['/notifications']" routerLinkActive="active" (click)="closeMenu()">Notifications</a>
         <a [routerLink]="['/users']" routerLinkActive="active" (click)="closeMenu()">{{ t('nav.users') }}</a>
         <a [routerLink]="['/payments']" routerLinkActive="active" (click)="closeMenu()">Payments</a>
         <a [routerLink]="['/user-game-profile']" routerLinkActive="active" (click)="closeMenu()">{{ t('nav.userProfiles') }}</a>

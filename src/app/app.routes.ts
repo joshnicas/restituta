@@ -2,6 +2,9 @@ import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth-guard'
 
 export const routes: Routes = [{
+    path: 'notifications', pathMatch: 'full', canActivate: [authGuard],
+    loadComponent: () => import('./notifications/notifications').then((m) => m.Notifications)
+},{
     path: '',
     canActivate: [authGuard],
     pathMatch: 'full',

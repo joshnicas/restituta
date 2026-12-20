@@ -46,7 +46,7 @@
         <tbody>
           <tr *ngFor="let profile of filteredProfiles" class="profile-row">
             <td [attr.data-label]="t('common.id')">{{ profile.userId }}</td>
-            <td [attr.data-label]="t('profiles.table.userId')">{{ profile.userID || profile.userId }}</td>
+            <td [attr.data-label]="t('profiles.table.userId')">{{ profile.userID || '-' }}</td>
             <td [attr.data-label]="t('profiles.table.key')" class="key-cell">{{ profile.key || '-' }}</td>
             <td [attr.data-label]="t('profiles.table.xp')">{{ profile.xp || 0 }}</td>
             <td [attr.data-label]="t('profiles.table.coins')">{{ profile.coins || 0 }}</td>

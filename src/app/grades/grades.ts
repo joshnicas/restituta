@@ -203,7 +203,6 @@ export class Grades implements OnInit {
 
     this.actionError = null;
     this.dashboardService.createGrade({
-      curriculumVersionId: 1,
       name,
       code,
       level: this.newGrade.level,
@@ -215,7 +214,8 @@ export class Grades implements OnInit {
         this.loadGradesData();
       },
       error: (err) => {
-        this.actionError = this.t('grades.error.create', { message: err.message || 'Please try again.' });
+        const message = err?.error?.message || err?.message || 'Please try again.';
+        this.actionError = this.t('grades.error.create', { message });
         console.error('Error creating grade:', err);
         this.changeDetectorRef.markForCheck();
       },
