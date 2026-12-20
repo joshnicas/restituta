@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const gradeCreateSchema = z.object({
-  curriculumVersionId: z.number().int("Curriculum version ID must be an integer.").positive(),
   name: z.string().trim().min(1, "Grade name is required."),
   code: z.string().trim().min(1, "Grade code is required."),
   level: z.number().int("Level must be an integer.").min(0),

@@ -67,8 +67,18 @@ export const gradesService = {
   },
 
   create: async (data: GradeCreateBody): Promise<PublicGrade> => {
+    const curriculum = await prisma.curriculumVersion.upsert({
+      where: { code: "TZ_PRIMARY_CURRENT" },
+      update: {},
+      create: {
+        name: "Tanzania Primary Curriculum",
+        code: "TZ_PRIMARY_CURRENT",
+        description: "Current curriculum structure used by the educational game.",
+        active: true,
+      },
+    });
     const grade = await prisma.grade.create({
-      data,
+      data: { ...data, curriculumVersionId: curriculum.id },
     });
 
     return {

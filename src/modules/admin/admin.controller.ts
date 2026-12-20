@@ -15,6 +15,20 @@ function sendError(res: Response, status: number, message: string): void {
 }
 
 export const adminController = {
+  getUser: async (req: Request, res: Response): Promise<void> => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const user = await usersService.getById(id);
+      if (!user) {
+        sendError(res, 404, "User not found.");
+        return;
+      }
+      res.status(200).json({ success: true, user });
+    } catch {
+      sendError(res, 500, "Failed to fetch user.");
+    }
+  },
+
   login: async (req: Request, res: Response): Promise<void> => {
     try {
       const payload = parseAdminLoginBody(req.body);

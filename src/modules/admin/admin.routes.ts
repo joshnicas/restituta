@@ -11,6 +11,7 @@ adminRoutes.post("/logout", requireAdmin, adminController.logout);
 adminRoutes.get("/me", requireAdmin, adminController.me);
 adminRoutes.put("/me", requireAdmin, adminController.updateProfile);
 adminRoutes.get("/users", requireAdmin, adminController.listUsers);
+adminRoutes.get("/users/:id", requireAdmin, adminController.getUser);
 adminRoutes.get("/users/:id/streak", requireAdmin, streaksController.getByUserId);
 adminRoutes.get("/payments", requireAdmin, adminController.listPayments);
 adminRoutes.post("/payments/:id/reconcile", requireAdmin, adminController.reconcilePayment);

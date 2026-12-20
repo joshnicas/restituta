@@ -3,6 +3,7 @@ import type { ProfileUpdateBody } from "./profiles.schema";
 
 export interface PublicProfile {
   userId: string;
+  userID?: string;
   key?: string | null;
   xp: number;
   coins: number;
@@ -177,6 +178,16 @@ export const profilesService = {
       prisma.userGameProfile.findMany({
         skip,
         take: limit,
+        select: {
+          userId: true,
+          key: true,
+          xp: true,
+          coins: true,
+          stars: true,
+          currentStreak: true,
+          longestStreak: true,
+          user: { select: { userID: true } },
+        },
         orderBy: {
           userId: "asc",
         },
@@ -189,6 +200,7 @@ export const profilesService = {
     return {
       profiles: profiles.map((profile) => ({
         userId: profile.userId.toString(),
+        userID: profile.user.userID,
         key: profile.key,
         xp: profile.xp,
         coins: profile.coins,

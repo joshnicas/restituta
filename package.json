@@ -12,7 +12,9 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev --name init",
     "test:gifts": "npm run build && node --test dist/modules/gifts/gifts.service.test.js",
-    "test:subscriptions": "npm run build && node --test dist/modules/subscriptions/subscriptions.service.test.js"
+    "test:subscriptions": "npm run build && node --test dist/modules/subscriptions/subscriptions.service.test.js",
+    "test:notifications": "npm run build && node --test dist/modules/notifications/notifications.routes.test.js",
+    "test:automatic-notifications": "npm run build && node --test dist/modules/notifications/automatic-notifications.worker.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

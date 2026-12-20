@@ -243,6 +243,9 @@ model User {
   teacherRosterEntries TeacherStudent[]
   classMemberships     TeacherClassPupil[]
   authSessions         AuthSession[]
+  pushDevices          PushDevice[]
+  notificationRecipients NotificationRecipient[]
+  automaticNotificationLogs AutomaticNotificationLog[]
   practiceSessions     PracticeSession[]
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -282,6 +285,97 @@ model AuthSession {
   @@unique([userId, deviceId])
   @@index([userId, expiresAt])
   @@map("auth_sessions")
+}
+
+model PushDevice {
+  id           String   @id @default(cuid())
+  userId       Int
+  expoPushToken String  @unique
+  platform     String
+  deviceName   String?
+  isActive     Boolean  @default(true)
+  lastSeenAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("push_devices")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  type        String   @default("ANNOUNCEMENT")
+  targetType  String   @default("ALL")
+  targetCriteria Json  @default("{}")
+  data        Json     @default("{}")
+  createdBy   String
+  status      String   @default("DRAFT")
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  recipients  NotificationRecipient[]
+  automaticLogs AutomaticNotificationLog[]
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model NotificationRecipient {
+  id             String       @id @default(cuid())
+  notificationId String
+  userId         Int
+  readAt         DateTime?
+  deliveryStatus String       @default("PENDING")
+  deliveredAt    DateTime?
+  error          String?
+  expoTicketIds  String[]     @default([])
+  expoTicketTokens Json       @default("[]")
+  createdAt      DateTime     @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, userId])
+  @@index([userId, readAt, createdAt])
+  @@index([notificationId, deliveryStatus])
+  @@map("notification_recipients")
+}
+
+model AutomaticNotificationRule {
+  category          String   @id
+  enabled           Boolean  @default(false)
+  title             String
+  body              String
+  triggerMinutes    Json
+  maxReminders      Int      @default(2)
+  repeatEveryMinutes Int?
+  updatedAt         DateTime @updatedAt
+
+  @@map("automatic_notification_rules")
+}
+
+model AutomaticNotificationLog {
+  id             String       @id @default(cuid())
+  category       String
+  userId         Int
+  triggerKey     String
+  scheduledAt    DateTime
+  status         String       @default("PENDING")
+  failureReason  String?
+  notificationId String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notification   Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+
+  @@unique([category, userId, triggerKey])
+  @@index([status, scheduledAt])
+  @@index([category, userId])
+  @@map("automatic_notification_logs")
 }
 
 model Payment {

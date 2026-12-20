@@ -39,6 +39,8 @@ import sayariRoutes from "./subscriptions/sayari.routes";
 import { startPaymentReconciliationWorker } from "./subscriptions/payment-reconciliation.worker";
 import songsRoutes from "./songs/songs.routes";
 import teachersRoutes from "./teachers/teachers.routes";
+import notificationsRoutes from "./notifications/notifications.routes";
+import { ensureAutomaticNotificationRules, startAutomaticNotificationWorker } from "./notifications/automatic-notifications.worker";
 
 const app = express();
 
@@ -63,6 +65,7 @@ app.get("/", (_req, res) => {
 });
 
 app.use("/admin", adminRoutes);
+app.use("/", notificationsRoutes);
 app.use("/gifts", giftsRoutes);
 app.use("/users", userGiftsRoutes);
 app.use("/users", usersRoutes);
@@ -121,6 +124,8 @@ async function bootstrap() {
 
     await seedDefaultAdmin();
     startPaymentReconciliationWorker();
+    await ensureAutomaticNotificationRules();
+    startAutomaticNotificationWorker();
 
     const port = Number(process.env.PORT ?? 8000);
 
